@@ -1080,7 +1080,7 @@ impl Engine {
         // Try to update DFA (Lazy JIT).
         // Always cache using lowercase key so uppercase keys reuse the same DFA transitions.
         // Skipped while detached: the DFA is frozen, slow path stays correct uncached.
-        self.link_jit_state(lower_key, &work, &mut scratch, prefix_known);
+        self.link_jit_state(lower_key, is_upper_case, &work, &mut scratch, prefix_known);
 
         self.set_active_from_stack(&mut work);
     }
@@ -1248,9 +1248,26 @@ impl Engine {
     /// Links the post-key composition into the JIT trie (or resolves the
     /// current state when detached/bypassed), using lowercase-canonical keys
     /// so `'a'` and `'A'` share transitions.
+    /// Whether [`Engine::try_dfa_hit`] would give `work` back with its case.
+    ///
+    /// The cache is case-canonical and a hit rebuilds case from the pre-key
+    /// mask and the key alone, so an edge whose rule types a capital the key
+    /// does not carry (Telex 2 `}` is `Ư`, Microsoft layout `!` is `Ă`) must
+    /// not be cached.
+    fn hit_restores_case(&self, work: &[Transformation], is_upper_case: bool) -> bool {
+        let prev_len = self.active_len;
+        let prev_upper = self.active_upper_mask;
+        work.iter().enumerate().all(|(i, t)| {
+            let expected =
+                if i < prev_len { i < 32 && (prev_upper >> i) & 1 != 0 } else { is_upper_case };
+            t.is_upper_case == expected
+        })
+    }
+
     fn link_jit_state(
         &mut self,
         lower_key: char,
+        is_upper_case: bool,
         work: &TransformationStack,
         scratch: &mut TransformationStack,
         prefix_known: bool,
@@ -1259,6 +1276,7 @@ impl Engine {
             || self.dfa_detached
             || !lower_key.is_ascii()
             || work.len() > MAX_ACTIVE_TRANS
+            || !self.hit_restores_case(work.as_slice(), is_upper_case)
         {
             // Canonical (lowercase) lookup: the map stores lowercase-canonical
             // compositions, so work carrying uppercase bits would miss an

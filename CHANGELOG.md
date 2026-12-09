@@ -13,6 +13,11 @@ All notable changes to this project will be documented in this file.
   While a clone is alive the engine stops adding to the cache too (it still types right, uncached);
   it caches again from the next word once clones are gone.
 
+### Fixed
+
+- A key whose rule types a capital the key does not carry keeps it every time: Telex 2 `{` `}` and
+  Microsoft layout `!` `@` … typed `Ơ` `Ư` `Ă` the first time and `ơ` `ư` `ă` from then on.
+
 ### Changed
 
 - `dfa_state_count`, `dfa_arena_len`, `dfa_flat_len`, `dfa_states_capacity`, `dfa_arena_capacity`

@@ -73,3 +73,40 @@ fn a_clone_shares_the_cache_and_writes_nothing_to_it() {
     assert_eq!(engine.output(), "hòa");
     assert!(engine.dfa_state_count() > cached);
 }
+
+#[test]
+fn keys_type_the_same_the_second_time() {
+    // A key whose rule types a capital the key does not carry (Telex 2 `}` is `Ư`, Microsoft
+    // layout `!` is `Ă`) must not lose it once cached; a clone, which never caches, shows it.
+    let methods = [
+        InputMethod::telex(),
+        InputMethod::vni(),
+        InputMethod::viqr(),
+        InputMethod::microsoft_layout(),
+        InputMethod::telex_2(),
+        InputMethod::telex_vni(),
+        InputMethod::telex_vni_viqr(),
+        InputMethod::vni_french_layout(),
+        InputMethod::telex_w(),
+    ];
+    for im in &methods {
+        for key in (b'!'..=b'~').map(char::from) {
+            for keys in [format!("{key}"), format!("t{key}"), format!("tu{key}"), format!("{key}a")]
+            {
+                let first = state(&typed(im, &keys));
+                let mut engine = typed(im, &keys);
+                engine.reset();
+                type_on(&mut engine, &keys);
+                assert_eq!(state(&engine), first, "{keys:?} typed again");
+            }
+        }
+    }
+    let telex_2 = InputMethod::telex_2();
+    let engine = Engine::new(telex_2.clone());
+    let mut clone = engine.clone();
+    type_on(&mut clone, "} { }");
+    drop(clone);
+    let mut engine = engine;
+    type_on(&mut engine, "} { }");
+    assert_eq!(engine.get_processed_str(OutputOptions::FULL_TEXT), "Ư Ơ Ư");
+}
